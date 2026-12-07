@@ -1,0 +1,54 @@
+# Alarm when the published prediction stops refreshing (this copy's own addition, not the author's).
+# The recorder stops using a prediction 6 days after its start, so a stale file must be seen within days.
+# Twice a day: reads gps-7d.json from the ephemeris-data branch; older than MAX_HOURS (or unreadable) = an issue
+# is opened (GitHub notifies the repository's owner) and the run fails (GitHub's failed-run mail). A fresh file
+# closes the issue again. Run by hand with max_hours 0 to test the alarm.
+name: watch
+on:
+  schedule:
+    - cron: "23 6,18 * * *"
+  workflow_dispatch:
+    inputs:
+      max_hours:
+        description: "Alarm when the prediction is older than this many hours (0 = test the alarm)"
+        default: "48"
+permissions:
+  issues: write
+jobs:
+  watch:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+      MAX_HOURS: ${{ inputs.max_hours || '48' }}
+      TITLE: "Prognoza orbit nie odświeża się"
+    steps:
+      - name: Age of the published prediction
+        run: |
+          starts=$(curl -sfL --retry 5 --retry-delay 10 --retry-all-errors \
+            "https://raw.githubusercontent.com/$GH_REPO/ephemeris-data/gps-7d.json" | jq -r '.prediction_starts // empty') || starts=""
+          age=-1
+          if [ -n "$starts" ]; then age=$(( ($(date +%s) - $(date -d "$starts" +%s)) / 3600 )); fi
+          open=$(gh issue list --state open --search "in:title \"$TITLE\"" --json number -q '.[0].number // empty')
+          if [ "$age" -ge 0 ] && [ "$age" -lt "$MAX_HOURS" ]; then
+            echo "The prediction is $age h old (limit $MAX_HOURS h): fine."
+            if [ -n "$open" ]; then gh issue close "$open" --comment "Prognoza znów świeża: ma $age h."; fi
+            exit 0
+          fi
+          if [ "$age" -lt 0 ]; then what="Nie udało się odczytać opisu prognozy (gps-7d.json)."
+          else what="Opublikowana prognoza ma $age h (początek $starts), próg alarmu to $MAX_HOURS h."; fi
+          echo "$what"
+          if [ -z "$open" ]; then
+            gh issue create --title "$TITLE" --body "$what
+
+          Rejestrator przestaje używać prognozy 6 dni po jej początku; potem odbiornik startuje bez pomocy (wolniejsza pierwsza pozycja, ślad na tym nie cierpi).
+
+          Co sprawdzić:
+          1. Zakładka Actions tego repozytorium, zadanie \`publish\`: czy ostatnie uruchomienia są i czy się udały.
+          2. Brak uruchomień: czy harmonogram nie został wyłączony (GitHub wyłącza go po 60 dniach bez aktywności w repozytorium); włączyć zadanie i uruchomić je ręcznie (Run workflow).
+          3. Uruchomienia nieudane: wydruk kroku \`Predict seven days\`; najczęstsza przyczyna to zmiana adresu danych wejściowych (CODE, BKG, IERS). Poprawki autora: https://github.com/badriram/open-extended-ephemeris
+
+          To zgłoszenie zamknie się samo, gdy prognoza znów będzie świeża."
+          fi
+          exit 1
