@@ -7,7 +7,9 @@ use std::process::{Command, Stdio};
 pub const BKG: &str = "https://igs.bkg.bund.de/root_ftp/IGS";
 
 pub fn fetch(url: &str) -> Result<Vec<u8>, String> {
-    let out = Command::new("curl").args(["-sSfL", "--max-time", "180", url]).output()
+    // a host that does not answer fails in 20 s, not in the system's two minutes: a run with BKG
+    // unreachable spent 14 of its 20 minutes waiting and got to no other source
+    let out = Command::new("curl").args(["-sSfL", "--connect-timeout", "20", "--max-time", "180", url]).output()
         .map_err(|e| format!("curl: {e}"))?;
     if !out.status.success() {
         return Err(format!("{url}: {}", String::from_utf8_lossy(&out.stderr).trim()));
@@ -55,12 +57,18 @@ pub fn latest_igu(now_gps: f64) -> Result<(String, String), String> {
     Err("no IGS ultra-rapid orbit found on BKG".into())
 }
 
-/// Candidate URLs for one day's merged broadcast ephemeris on BKG.
+/// Candidate URLs for one day's merged broadcast ephemeris, best first; a run reads the first that
+/// answers. BKG has GPS and Galileo and the running day too. For when BKG does not answer: GOP
+/// (Geodetic Observatory Pecny) has the same content, but a day's file appears only after the day
+/// has ended; NOAA has the running day too, but GPS only, in RINEX 2. With these two a run still
+/// predicts GPS, and Galileo only while the orbit's known part reaches back into yesterday.
 pub fn brdc_urls(y: i64, doy: i64) -> Vec<String> {
     let base = format!("{BKG}/BRDC/{y}/{doy:03}/");
     vec![format!("{base}BRDC00WRD_S_{y}{doy:03}0000_01D_MN.rnx.gz"),
          format!("{base}BRDC00WRD_R_{y}{doy:03}0000_01D_MN.rnx.gz"),
-         format!("{base}BRDC00IGS_R_{y}{doy:03}0000_01D_MN.rnx.gz")]
+         format!("{base}BRDC00IGS_R_{y}{doy:03}0000_01D_MN.rnx.gz"),
+         format!("ftp://ftp.pecny.cz/LDC/orbits_brd/gop3/{y}/BRDC00GOP_R_{y}{doy:03}0000_01D_MN.rnx.gz"),
+         format!("https://noaa-cors-pds.s3.amazonaws.com/rinex/{y}/{doy:03}/brdc{doy:03}0.{:02}n.gz", y % 100)]
 }
 
 pub const CODE: &str = "https://zhw-b.s3.cloud.switch.ch/aiub/CODE";

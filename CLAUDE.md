@@ -78,7 +78,11 @@ cargo build --release
 A run takes 17-35 s of computing on 14 cores (about 3 s from the IGS orbit). BKG keeps about a week of IGS
 ultra-rapid products under `root_ftp/IGS/products/<gps week>/`; daily broadcast files are under
 `root_ftp/IGS/BRDC/<year>/<doy>/` for the recent past and for past years (older years have also
-lived under `root_ftp/IGS/obs/<year>/<doy>/`). CODE keeps its predictions in the S3 bucket above
+lived under `root_ftp/IGS/obs/<year>/<doy>/`). BKG is the only anonymous source with GPS and Galileo
+for the running day; when it does not answer (8 of 136 scheduled runs in the project's first seven
+weeks, up to 19 h in a row), `brdc_urls` goes on to GOP (same content, a day's file only after the day
+ends) and NOAA (running day, GPS only, RINEX 2). Calibration and the final self-check need broadcasts
+of the last hours, so a source a day behind cannot carry a run alone. CODE keeps its predictions in the S3 bucket above
 (list with `?list-type=2&prefix=CODE/COD0OPSPRD_`). Backtests need the orbit file that was newest
 at the start time plus broadcasts from five days before it to the end of the graded span.
 

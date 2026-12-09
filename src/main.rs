@@ -38,7 +38,8 @@ usage:
   extended-ephemeris clock-backtest [--models quad:5,line:1,...] [--every HOURS] BROADCAST.rnx[.gz] ...
 
 predict (the default) fetches CODE's newest 5-day GPS and Galileo orbit prediction (or, failing
-that, the IGS ultra-rapid orbit, GPS only) and the broadcasts it needs from BKG, and writes
+that, the IGS ultra-rapid orbit, GPS only) and the broadcasts it needs from BKG (GOP and NOAA
+when BKG does not answer), and writes
 gps-7d.rnx, gps-7d-casic.bin, gps-7d-ubx.bin, gps-7d.json and fit-state.txt to --out (default .).
 select writes a ready-to-send burst (time, optional position, the ephemerides for now) for a
 u-blox or CASIC receiver, from a predicted RINEX file (default: the published one).
