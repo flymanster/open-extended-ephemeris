@@ -11,3 +11,22 @@ jobs:
       - uses: actions/checkout@v4
       - run: cargo test --release
       - run: cargo build --release
+      - name: TEMP end to end with BKG unreachable
+        run: |
+          block() { echo "10.255.255.1 igs.bkg.bund.de datacenter.iers.org" | sudo tee -a /etc/hosts; }
+          unblock() { sudo sed -i '/10.255.255.1/d' /etc/hosts; }
+          show() { jq -c '{broadcasts, prediction_starts, n_sats: (.satellites|length), gal: ([.satellites[]|select(startswith("E"))]|length), records, force_model_fit_m, fits, self_check_vs_broadcast, run_seconds}' $1/gps-7d.json || true; }
+          curl -sfL -o warm.txt "https://raw.githubusercontent.com/${{ github.repository }}/ephemeris-data/fit-state.txt" || rm -f warm.txt
+          echo "=== normal run"
+          ( time ./target/release/extended-ephemeris --out out0 --warm warm.txt > /dev/null ) 2>&1 | tail -30 && echo "NORMAL RUN OK"
+          show out0
+          echo "=== BKG blocked, warm"
+          block
+          ( time ./target/release/extended-ephemeris --out out1 --warm warm.txt > /dev/null ) 2>&1 | tail -30; echo "exit ${PIPESTATUS[0]}"
+          show out1
+          echo "=== BKG blocked, cold"
+          ( time ./target/release/extended-ephemeris --out out2 > /dev/null ) 2>&1 | tail -30; echo "exit ${PIPESTATUS[0]}"
+          show out2
+          unblock
+          y=$(date -u +%Y); d=$(date -u +%j)
+          for o in out0 out1 out2; do echo "=== grade $o"; ./target/release/extended-ephemeris grade $o/gps-7d.rnx "https://igs.bkg.bund.de/root_ftp/IGS/BRDC/$y/$d/BRDC00WRD_S_${y}${d}0000_01D_MN.rnx.gz" 2>&1 | tail -25 || true; done
