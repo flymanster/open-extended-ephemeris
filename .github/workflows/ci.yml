@@ -23,29 +23,3 @@ jobs:
           [ "$(g gps.json missing.json)" = yes ]
           NOW=$((NOW + 24 * 3600))                            # 48 h old
           [ "$(g gps.json full.json)" = yes ]
-      - name: TEMP morning run from the spare sources, BKG unreachable
-        run: |
-          block() { echo "10.255.255.1 igs.bkg.bund.de datacenter.iers.org" | sudo tee -a /etc/hosts; }
-          unblock() { sudo sed -i '/10.255.255.1/d' /etc/hosts; }
-          show() { jq -c '{broadcasts: [.broadcasts[] | split("/")[2]], orbit: [.orbit | split(",")[] | split("/")[-1]], prediction_starts, gps: ([.satellites[]|select(startswith("G"))]|length), gal: ([.satellites[]|select(startswith("E"))]|length), records, force_model_fit_m, fits, self_check_vs_broadcast, run_seconds}' $1/gps-7d.json || true; }
-          C=https://zhw-b.s3.cloud.switch.ch/aiub/CODE
-          a=$(date -u -d "2 days ago" +%Y%j); b=$(date -u -d "1 day ago" +%Y%j)
-          now=$(date -u +%Y-%m-%dT%H:%MZ)
-          curl -sfL -o warm.txt "https://raw.githubusercontent.com/${{ github.repository }}/ephemeris-data/fit-state.txt"
-          curl -sfL -o published.json "https://raw.githubusercontent.com/${{ github.repository }}/ephemeris-data/gps-7d.json"
-          args="--warm warm.txt --sp3 $C/COD0OPSPRD_${a}0000_05D_05M_ORB.SP3,$C/COD0OPSPRD_${b}0000_05D_05M_ORB.SP3 --erp $C/COD0OPSPRD_${b}0000_21D_06H_ERP.ERP --prediction-start $now"
-          echo "=== same orbit, BKG there (reference)"
-          ./target/release/extended-ephemeris --out ref $args > /dev/null 2> ref.log; echo "exit $?"; tail -12 ref.log
-          show ref
-          echo "=== same orbit, BKG blocked"
-          block
-          ./target/release/extended-ephemeris --out spare $args > /dev/null 2> spare.log; echo "exit $?"; tail -12 spare.log
-          show spare
-          echo "=== auto, BKG blocked (as the scheduled run would be now)"
-          ./target/release/extended-ephemeris --out auto --warm warm.txt > /dev/null 2> auto.log; echo "exit $?"; tail -6 auto.log
-          show auto
-          unblock
-          echo "=== gate"
-          for o in ref spare auto; do echo "$o: $(bash .github/publish-gate.sh $o/gps-7d.json published.json 48)"; done
-          y=$(date -u +%Y); d=$(date -u +%j)
-          for o in ref spare; do echo "=== grade $o"; ./target/release/extended-ephemeris grade $o/gps-7d.rnx "https://igs.bkg.bund.de/root_ftp/IGS/BRDC/$y/$d/BRDC00WRD_S_${y}${d}0000_01D_MN.rnx.gz" 2>&1 | tail -30 || true; done
