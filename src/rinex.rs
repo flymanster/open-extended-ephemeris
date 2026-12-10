@@ -60,8 +60,16 @@ fn field(line: &str, a: usize, b: usize) -> &str {
     if a >= n { "" } else { &line[a..b.min(n)] }
 }
 
-/// Add the GPS and Galileo (I/NAV) records of RINEX 3 navigation text to `out`.
+/// Add the GPS and Galileo (I/NAV) records of RINEX 3 navigation text to `out`. RINEX 2 GPS
+/// navigation text (NOAA's brdc files) is read too: its records are the same ones a column to the
+/// left, without the system letter and with a two-digit year.
 pub fn read_nav(text: &str, out: &mut Navs) -> Result<(), String> {
+    let shifted: String;
+    let text = if text.trim_start().starts_with('2') {
+        // a record starts with its PRN in the first two columns, its other lines with blanks
+        shifted = text.lines().map(|l| format!("{}{l}\n", if l.as_bytes().get(1).map_or(false, u8::is_ascii_digit) { 'G' } else { ' ' })).collect();
+        &shifted
+    } else { text };
     let lines: Vec<&str> = text.lines().collect();
     let mut k = lines.iter().position(|l| l.contains("END OF HEADER")).ok_or("no RINEX header")? + 1;
     while k < lines.len() {
@@ -74,7 +82,8 @@ pub fn read_nav(text: &str, out: &mut Navs) -> Result<(), String> {
         }
         let e: Vec<f64> = l[4..23].split_whitespace().map(|x| x.parse().unwrap_or(0.0)).collect();
         if e.len() < 6 { k += 1; continue; }
-        let toc_abs = gps_seconds(e[0] as i64, e[1] as i64, e[2] as i64, e[3] as i64, e[4] as i64, e[5]);
+        let year = e[0] as i64 + if e[0] < 100.0 { 2000 } else { 0 };   // RINEX 2 writes 26
+        let toc_abs = gps_seconds(year, e[1] as i64, e[2] as i64, e[3] as i64, e[4] as i64, e[5]);
         let prn: u8 = l[1..3].trim().parse().map_err(|_| "bad PRN")?;
         // Galileo: keep I/NAV (data sources bit 0, E1-B), the message u-blox receivers take
         if sys == 'E' && (v[20] as i64) & 1 == 0 { k += 8; continue; }

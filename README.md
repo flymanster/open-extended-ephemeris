@@ -92,7 +92,11 @@ cargo build --release
 ```
 
 That fetches CODE's newest 5-day prediction (falling back to the IGS ultra-rapid orbit) and the
-broadcasts it needs from BKG, and writes:
+broadcasts it needs from BKG, and writes the files below. When BKG does not answer, the
+broadcasts come from GOP (finished days) and NOAA (the running day, GPS only): GPS is then
+predicted as usual, Galileo only in runs whose orbit reaches back into the day before.
+`gps-7d.json` lists the broadcast files a run used.
+
 
 | file | what |
 | --- | --- |
@@ -170,6 +174,8 @@ The branch holds only the latest files:
   [10.48620/97774](https://doi.org/10.48620/97774)).
 - [IGS](https://igs.org/) ultra-rapid orbits and Earth rotation parameters, and merged broadcast
   ephemeris, via [BKG](https://igs.bkg.bund.de/). NASA CDDIS archives the same products.
+- When BKG does not answer: merged broadcast ephemeris of the Geodetic Observatory Pecny (GOP,
+  RIGTC, `ftp.pecny.cz`) and of NOAA's National Geodetic Survey (CORS, `noaa-cors-pds`).
 - The European GNSS Service Centre's Galileo satellite metadata (geometry, optical properties,
   attitude, mass) for the box-wing model.
 - [ERFA](https://github.com/liberfa/erfa) 2.0.1, the open copy of the IAU's SOFA routines; the 37

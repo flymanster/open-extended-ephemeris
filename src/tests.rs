@@ -158,3 +158,44 @@ fn galileo_round_trip_and_ubx() {
     let d = norm(sub(r.pos(t), lnav::sat_pos(&r.p, r.toe_abs, t)));
     assert!(d > 0.5, "GM difference shows after 2 h: {d} m");
 }
+
+/// One broadcast (GPS PRN 5, toc 2026-12-08 22:00) as BKG's RINEX 3 file and as NOAA's RINEX 2
+/// file of that day gave it. NOAA's is the fallback source: it must read as the same record.
+#[test]
+fn rinex2_reads_as_rinex3() {
+    let v3 = "     3.05           N: GNSS NAV DATA    M: MIXED            RINEX VERSION / TYPE
+                                                            END OF HEADER
+G05 2026 12 08 22 00 00-2.381671220064e-04-1.136868377216e-13 0.000000000000e+00
+     5.000000000000e+01-1.217187500000e+02 3.989451890970e-09 2.202849431944e+00
+    -6.351619958878e-06 5.098707508296e-03 2.805143594742e-06 5.153608888626e+03
+     2.520000000000e+05 1.210719347000e-07-9.442197505655e-01-5.587935447693e-09
+     9.826247250983e-01 3.376562500000e+02 1.507315232084e+00-7.940687904382e-09
+    -2.957266039144e-10 1.000000000000e+00 2.448000000000e+03 0.000000000000e+00
+     2.000000000000e+00 0.000000000000e+00-1.071020960808e-08 5.000000000000e+01
+     9.999000000000e+08
+";
+    let v2 = "     2.11           N: GPS NAV DATA                         RINEX VERSION / TYPE
+                                                            END OF HEADER
+ 5 26 12  8 22  0  0.0-2.381671220064D-04-1.136868377216D-13 0.000000000000D+00
+    5.000000000000D+01-1.217187500000D+02 3.989451890970D-09 2.202849431944D+00
+   -6.351619958878D-06 5.098707508296D-03 2.805143594742D-06 5.153608888626D+03
+    2.520000000000D+05 1.210719347000D-07-9.442197505655D-01-5.587935447693D-09
+    9.826247250982D-01 3.376562500000D+02 1.507315232084D+00-7.940687904382D-09
+   -2.957266039144D-10 1.000000000000D+00 2.448000000000D+03 0.000000000000D+00
+    2.000000000000D+00 0.000000000000D+00-1.071020960808D-08 5.000000000000D+01
+    2.448310000000D+05 4.000000000000D+00
+";
+    let (mut a, mut b) = (Navs::new(), Navs::new());
+    read_nav(v3, &mut a).unwrap();
+    read_nav(v2, &mut b).unwrap();
+    assert_eq!(b.len(), 1);
+    let (a, b) = (&a[&5][0], &b[&5][0]);
+    assert_eq!(a.toe_abs, 2448.0 * 604800.0 + 252000.0);
+    // the two files differ in the last printed digit of one value
+    let same = |x: f64, y: f64| (x - y).abs() <= 1e-11 * x.abs();
+    for (x, y) in [(a.toe_abs, b.toe_abs), (a.toc_abs, b.toc_abs), (a.af0, b.af0), (a.af1, b.af1), (a.af2, b.af2),
+                   (a.iode, b.iode), (a.iodc, b.iodc), (a.svacc, b.svacc), (a.health, b.health), (a.tgd, b.tgd)] {
+        assert!(same(x, y), "{x} {y}");
+    }
+    for k in 0..15 { assert!(same(a.p[k], b.p[k]), "p[{k}] {} {}", a.p[k], b.p[k]); }
+}
