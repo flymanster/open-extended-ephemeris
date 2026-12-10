@@ -11,3 +11,15 @@ jobs:
       - uses: actions/checkout@v4
       - run: cargo test --release
       - run: cargo build --release
+      - name: Publish gate
+        run: |
+          g() { bash .github/publish-gate.sh "$@" | cut -d: -f1; }
+          printf '{"prediction_starts":"2026-12-08T00:00:00Z","satellites":["G01","E02"]}' > full.json
+          printf '{"prediction_starts":"2026-12-08T00:00:00Z","satellites":["G01"]}' > gps.json
+          export NOW=$(date -u -d 2026-12-09T00:00:00Z +%s)   # the published one is 24 h old
+          [ "$(g full.json full.json)" = yes ]
+          [ "$(g gps.json full.json)" = no ]
+          [ "$(g gps.json gps.json)" = yes ]
+          [ "$(g gps.json missing.json)" = yes ]
+          NOW=$((NOW + 24 * 3600))                            # 48 h old
+          [ "$(g gps.json full.json)" = yes ]

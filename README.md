@@ -95,7 +95,9 @@ That fetches CODE's newest 5-day prediction (falling back to the IGS ultra-rapid
 broadcasts it needs from BKG, and writes the files below. When BKG does not answer, the
 broadcasts come from GOP (finished days) and NOAA (the running day, GPS only): GPS is then
 predicted as usual, Galileo only in runs whose orbit reaches back into the day before.
-`gps-7d.json` lists the broadcast files a run used.
+`gps-7d.json` lists the broadcast files a run used. The publishing workflow keeps a prediction
+without Galileo back while the published one has Galileo and is younger than 48 h
+(`.github/publish-gate.sh`).
 
 
 | file | what |
