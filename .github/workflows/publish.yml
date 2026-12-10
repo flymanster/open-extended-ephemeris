@@ -3,6 +3,8 @@
 #   .../gps-7d-ubx.bin   .../gps-7d-casic.bin   .../gps-7d.json   .../fit-state.txt
 # Four times a day, and by hand, each run with CODE's newest 5-day orbit prediction (IGS
 # ultra-rapid as the fallback) and the newest broadcasts. A run takes under a minute.
+# A prediction without Galileo (BKG or CODE were away) is not published while the published one
+# has Galileo and is younger than 48 h: .github/publish-gate.sh.
 name: publish
 on:
   schedule:
@@ -24,7 +26,15 @@ jobs:
         run: curl -sfL -o warm.txt "https://raw.githubusercontent.com/${{ github.repository }}/ephemeris-data/fit-state.txt" || rm -f warm.txt
       - name: Predict seven days
         run: ./target/release/extended-ephemeris --out out $( [ -f warm.txt ] && echo --warm warm.txt )
+      - name: Without Galileo, wait while the published prediction is fresh
+        id: gate
+        run: |
+          curl -sfL --retry 3 -o published.json "https://raw.githubusercontent.com/${{ github.repository }}/ephemeris-data/gps-7d.json" || rm -f published.json
+          d=$(bash .github/publish-gate.sh out/gps-7d.json published.json 48)
+          echo "::notice::Publish? $d"
+          echo "publish=${d%%:*}" >> "$GITHUB_OUTPUT"
       - name: Publish to ephemeris-data
+        if: steps.gate.outputs.publish == 'yes'
         run: |
           cd out
           cp ../LICENSE .
